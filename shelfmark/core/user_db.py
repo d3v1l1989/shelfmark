@@ -112,6 +112,21 @@ WHERE dismissed_at IS NOT NULL AND cleared_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_activity_view_state_hidden
 ON activity_view_state (viewer_scope, item_type, item_key)
 WHERE dismissed_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS release_blocklist (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source_id  TEXT NOT NULL,
+    source     TEXT,
+    indexer    TEXT,
+    title      TEXT,
+    format     TEXT,
+    reason     TEXT DEFAULT 'auto_search_failure',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_blocklist_user_source
+ON release_blocklist (user_id, source_id);
 """
 
 
@@ -857,3 +872,85 @@ class UserDB:
             return int(row["count"]) if row else 0
         finally:
             conn.close()
+
+    # ── Release blocklist ────────────────────────────────────────────
+
+    def get_blocklist(self, user_id: int) -> List[Dict[str, Any]]:
+        """Return all blocklist entries for a user."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM release_blocklist WHERE user_id = ? ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def get_blocklist_source_ids(self, user_id: int) -> List[str]:
+        """Return just the blocked source_ids for a user (lightweight)."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT source_id FROM release_blocklist WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+            return [r["source_id"] for r in rows]
+        finally:
+            conn.close()
+
+    def add_blocklist_entry(
+        self,
+        user_id: int,
+        source_id: str,
+        source: Optional[str] = None,
+        indexer: Optional[str] = None,
+        title: Optional[str] = None,
+        fmt: Optional[str] = None,
+        reason: str = "auto_search_failure",
+    ) -> int:
+        """Add a release to the blocklist. Returns row id. Raises on duplicate."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                cursor = conn.execute(
+                    """INSERT INTO release_blocklist
+                       (user_id, source_id, source, indexer, title, format, reason)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (user_id, source_id, source, indexer, title, fmt, reason),
+                )
+                conn.commit()
+                return cursor.lastrowid  # type: ignore[return-value]
+            finally:
+                conn.close()
+
+    def remove_blocklist_entry(self, user_id: int, entry_id: int) -> bool:
+        """Remove a single blocklist entry. Returns True if deleted."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                cursor = conn.execute(
+                    "DELETE FROM release_blocklist WHERE id = ? AND user_id = ?",
+                    (entry_id, user_id),
+                )
+                conn.commit()
+                return cursor.rowcount > 0
+            finally:
+                conn.close()
+
+    def remove_blocklist_entries(self, user_id: int, entry_ids: List[int]) -> int:
+        """Bulk-remove blocklist entries. Returns count deleted."""
+        if not entry_ids:
+            return 0
+        with self._lock:
+            conn = self._connect()
+            try:
+                placeholders = ",".join("?" for _ in entry_ids)
+                cursor = conn.execute(
+                    f"DELETE FROM release_blocklist WHERE user_id = ? AND id IN ({placeholders})",
+                    [user_id] + list(entry_ids),
+                )
+                conn.commit()
+                return cursor.rowcount
+            finally:
+                conn.close()

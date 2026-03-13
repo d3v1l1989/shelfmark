@@ -6,12 +6,16 @@ import { BookTargetDropdown } from '../BookTargetDropdown';
 import { bookSupportsTargets } from '../../utils/bookTargetLoader';
 import { DisplayFieldIcon, DisplayFieldBadge } from '../shared';
 import { getFormatColor, getLanguageColor } from '../../utils/colorMaps';
+import { AutoSearchState } from '../../hooks/useAutoSearch';
 
 interface ListViewProps {
   books: Book[];
   onDetails: (id: string) => Promise<void>;
   onDownload: (book: Book) => Promise<void>;
   onGetReleases: (book: Book) => Promise<void>;
+  onAutoSearch?: (book: Book) => void;
+  onCancelAutoSearch?: (bookId: string) => void;
+  getAutoSearchState?: (bookId: string) => AutoSearchState | null;
   getButtonState: (bookId: string) => ButtonStateInfo;
   getUniversalButtonState: (bookId: string) => ButtonStateInfo;
   showSeriesPosition?: boolean;
@@ -51,7 +55,7 @@ const ListViewThumbnail = ({ preview, title }: { preview?: string; title?: strin
   );
 };
 
-export const ListView = ({ books, onDetails, onDownload, onGetReleases, getButtonState, getUniversalButtonState, showSeriesPosition = false, onShowToast }: ListViewProps) => {
+export const ListView = ({ books, onDetails, onDownload, onGetReleases, onAutoSearch, onCancelAutoSearch, getAutoSearchState, getButtonState, getUniversalButtonState, showSeriesPosition = false, onShowToast }: ListViewProps) => {
   const { searchMode } = useSearchMode();
   const [detailsLoadingId, setDetailsLoadingId] = useState<string | null>(null);
   const [releasesLoadingId, setReleasesLoadingId] = useState<string | null>(null);
@@ -251,6 +255,9 @@ export const ListView = ({ books, onDetails, onDownload, onGetReleases, getButto
                     buttonState={buttonState}
                     onDownload={onDownload}
                     onGetReleases={handleGetReleases}
+                    onAutoSearch={onAutoSearch}
+                    onCancelAutoSearch={onCancelAutoSearch}
+                    autoSearchState={getAutoSearchState?.(book.id)}
                     isLoadingReleases={releasesLoadingId === book.id}
                     variant="icon"
                     size="md"

@@ -101,6 +101,8 @@ interface ReleaseModalProps {
   isRequestMode?: boolean;
   showReleaseSourceLinks?: boolean;
   onShowToast?: (message: string, type: 'success' | 'error' | 'info') => void;
+  blockedSourceIds?: Set<string>;
+  onBlockRelease?: (release: Release) => void;
 }
 
 
@@ -222,6 +224,8 @@ const ReleaseRow = ({
   release,
   index,
   onDownload,
+  onBlock,
+  isBlocked,
   buttonState,
   columns,
   gridTemplate,
@@ -232,6 +236,8 @@ const ReleaseRow = ({
   release: Release;
   index: number;
   onDownload: () => Promise<void>;
+  onBlock?: () => void;
+  isBlocked?: boolean;
   buttonState: ButtonStateInfo;
   columns: ColumnSchema[];
   gridTemplate: string;
@@ -257,9 +263,37 @@ const ReleaseRow = ({
     ? 'auto 1fr auto'
     : '1fr auto';
 
+  const actionButtons = (
+    <div className="flex items-center gap-1">
+      {onBlock && !isBlocked && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onBlock(); }}
+          className="p-1 rounded-full text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+          title="Block this release"
+          aria-label={`Block ${release.title}`}
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+          </svg>
+        </button>
+      )}
+      {isBlocked ? (
+        <span className="text-xs text-red-500 dark:text-red-400 font-medium px-1.5">Blocked</span>
+      ) : (
+        <BookDownloadButton
+          buttonState={buttonState}
+          onDownload={onDownload}
+          variant="icon"
+          size="sm"
+          ariaLabel={`${buttonState.text} ${release.title}`}
+        />
+      )}
+    </div>
+  );
+
   return (
     <div
-      className="pl-5 pr-4 sm:pr-5 py-2 transition-colors duration-200 hover-row animate-pop-up will-change-transform"
+      className={`pl-5 pr-4 sm:pr-5 py-2 transition-colors duration-200 hover-row animate-pop-up will-change-transform ${isBlocked ? 'opacity-40' : ''}`}
       style={{
         animationDelay: `${index * 30}ms`,
         animationFillMode: 'both',
@@ -302,14 +336,8 @@ const ReleaseRow = ({
           <ReleaseCell key={col.key} column={col} release={release} onlineServers={onlineServers} />
         ))}
 
-        {/* Fixed: Action button */}
-        <BookDownloadButton
-          buttonState={buttonState}
-          onDownload={onDownload}
-          variant="icon"
-          size="sm"
-          ariaLabel={`${buttonState.text} ${release.title}`}
-        />
+        {/* Fixed: Action buttons */}
+        {actionButtons}
       </div>
 
       {/* Mobile layout - author inline with title, info line below */}
@@ -379,13 +407,7 @@ const ReleaseRow = ({
           )}
         </div>
 
-        <BookDownloadButton
-          buttonState={buttonState}
-          onDownload={onDownload}
-          variant="icon"
-          size="sm"
-          ariaLabel={`${buttonState.text} ${release.title}`}
-        />
+        {actionButtons}
       </div>
     </div>
   );
@@ -540,6 +562,8 @@ export const ReleaseModal = ({
   isRequestMode = false,
   showReleaseSourceLinks = true,
   onShowToast,
+  blockedSourceIds,
+  onBlockRelease,
 }: ReleaseModalProps) => {
   // Use audiobook formats when in audiobook mode
   const effectiveFormats = contentType === 'audiobook' && supportedAudiobookFormats.length > 0
@@ -2013,6 +2037,8 @@ export const ReleaseModal = ({
                         release={release}
                         index={index}
                         onDownload={() => handleReleaseAction(release)}
+                        onBlock={onBlockRelease ? () => onBlockRelease(release) : undefined}
+                        isBlocked={blockedSourceIds?.has(release.source_id)}
                         buttonState={getButtonState(release)}
                         columns={columnConfig.columns}
                         gridTemplate={columnConfig.grid_template}

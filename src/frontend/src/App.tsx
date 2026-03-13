@@ -39,6 +39,8 @@ import { useAuth } from './hooks/useAuth';
 import { useSearch } from './hooks/useSearch';
 import { useUrlSearch } from './hooks/useUrlSearch';
 import { useDownloadTracking } from './hooks/useDownloadTracking';
+import { useBlocklist } from './hooks/useBlocklist';
+import { useAutoSearch } from './hooks/useAutoSearch';
 import { useRequestPolicy } from './hooks/useRequestPolicy';
 import { resolveDefaultModeFromPolicy, resolveSourceModeFromPolicy } from './hooks/requestPolicyCore';
 import { useRequests } from './hooks/useRequests';
@@ -181,6 +183,26 @@ function App() {
     getUniversalButtonState,
   } = useDownloadTracking(currentStatus);
 
+  // Blocklist for auto search
+  const {
+    blockedSourceIds,
+    addToBlocklist,
+  } = useBlocklist();
+
+  // Auto search hook
+  const {
+    startAutoSearch,
+    cancelAutoSearch,
+    getAutoSearchState,
+  } = useAutoSearch({
+    currentStatus,
+    blockedSourceIds,
+    addToBlocklist,
+    trackRelease,
+    fetchStatus,
+    onShowToast: showToast,
+  });
+
   // Authentication state and handlers
   // Initialized first since search hook needs auth state
   const {
@@ -223,6 +245,10 @@ function App() {
       // localStorage may be unavailable in private browsing
     }
   }, [contentType]);
+
+  const handleAutoSearch = useCallback((book: Book) => {
+    void startAutoSearch(book, contentType);
+  }, [startAutoSearch, contentType]);
 
   const {
     policy: requestPolicy,
@@ -2195,6 +2221,9 @@ function App() {
           onDetails={handleShowDetails}
           onDownload={handleDownload}
           onGetReleases={handleGetReleases}
+          onAutoSearch={handleAutoSearch}
+          onCancelAutoSearch={cancelAutoSearch}
+          getAutoSearchState={getAutoSearchState}
           getButtonState={getDirectActionButtonState}
           getUniversalButtonState={getUniversalActionButtonState}
           sortValue={visibleResultsSort}
@@ -2272,6 +2301,17 @@ function App() {
             isRequestMode={isBrowseFulfilMode || activeReleaseBook?.provider === 'manual'}
             showReleaseSourceLinks={config?.show_release_source_links !== false}
             onShowToast={showToast}
+            blockedSourceIds={blockedSourceIds}
+            onBlockRelease={(release) => {
+              void addToBlocklist({
+                source_id: release.source_id,
+                source: release.source,
+                indexer: release.indexer,
+                title: release.title,
+                format: release.format,
+                reason: 'manual_block',
+              });
+            }}
           />
         )}
 

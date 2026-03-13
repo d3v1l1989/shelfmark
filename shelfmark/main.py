@@ -429,6 +429,7 @@ if user_db is not None:
         logger.warning(f"Failed to register request routes: {e}")
 
 
+
 # Enable CORS in development mode for local frontend development
 if DEBUG:
     CORS(app, resources={
@@ -701,6 +702,15 @@ def login_required(f):
 
         return f(*args, **kwargs)
     return decorated_function
+
+
+# Register blocklist routes (must be after login_required is defined)
+if user_db is not None:
+    try:
+        from shelfmark.core.blocklist_routes import register_blocklist_routes
+        register_blocklist_routes(app, user_db, login_required)
+    except Exception as e:
+        logger.warning(f"Failed to register blocklist routes: {e}")
 
 
 _BASE_TAG = '<base href="/" data-shelfmark-base />'

@@ -1,6 +1,7 @@
 import { CSSProperties } from 'react';
 import { Book, ButtonStateInfo } from '../types';
 import { CircularProgress } from './shared';
+import { AutoSearchState } from '../hooks/useAutoSearch';
 
 type ButtonSize = 'sm' | 'md';
 type ButtonVariant = 'default' | 'icon';
@@ -8,6 +9,9 @@ type ButtonVariant = 'default' | 'icon';
 interface BookGetButtonProps {
   book: Book;
   onGetReleases: (book: Book) => void;
+  onAutoSearch?: (book: Book) => void;
+  onCancelAutoSearch?: (bookId: string) => void;
+  autoSearchState?: AutoSearchState | null;
   buttonState?: ButtonStateInfo;
   isLoading?: boolean;
   size?: ButtonSize;
@@ -40,6 +44,9 @@ const iconOnlySizes: Record<ButtonSize, string> = {
 export const BookGetButton = ({
   book,
   onGetReleases,
+  onAutoSearch,
+  onCancelAutoSearch,
+  autoSearchState,
   buttonState,
   isLoading = false,
   size = 'md',
@@ -60,6 +67,10 @@ export const BookGetButton = ({
   const isInProgress = buttonState && ['queued', 'resolving', 'locating', 'downloading'].includes(buttonState.state);
   const showCircularProgress = buttonState?.state === 'downloading' && buttonState.progress !== undefined;
   const showSpinner = (isInProgress && !showCircularProgress) || isLoading;
+
+  // Auto search state
+  const isAutoSearching = autoSearchState?.isActive && !autoSearchState.cancelled;
+  const autoSearchPhase = autoSearchState?.phase;
 
   // Disable button while loading metadata
   const isDisabled = isLoading || isBlocked;
@@ -82,29 +93,26 @@ export const BookGetButton = ({
         : 'bg-gray-500 opacity-75 cursor-not-allowed';
     }
     if (isLoading) {
-      // Show loading state (fetching metadata)
       return isIconVariant
         ? 'text-gray-400 dark:text-gray-500'
         : 'bg-emerald-600/70';
     }
     if (isInProgress) {
-      // Show progress state but keep it clickable
       return isIconVariant
         ? 'bg-sky-600 text-white'
         : 'bg-sky-600 hover:bg-sky-700';
     }
-    // Default state - icon variant has no background
     return isIconVariant
       ? 'text-gray-600 dark:text-gray-200 hover-action'
       : 'bg-emerald-600 hover:bg-emerald-700';
   };
 
-  const handleClick = () => {
+  const handleManualClick = () => {
     if (isDisabled) return;
     onGetReleases(book);
   };
 
-  // Determine display text
+  // Determine display text for manual search button
   const getDisplayText = () => {
     if (isBlocked) return buttonState?.text || 'Unavailable';
     if (isCompleted) return 'Downloaded';
@@ -115,7 +123,7 @@ export const BookGetButton = ({
     if (buttonState?.state === 'resolving') return 'Resolving';
     if (buttonState?.state === 'queued') return 'Queued';
     if (buttonState?.state === 'download' && buttonState.text) return buttonState.text;
-    return 'Get';
+    return 'Manual Search';
   };
 
   // Render appropriate icon based on state
@@ -157,7 +165,7 @@ export const BookGetButton = ({
       );
     }
 
-    // Default "+" icon for Get action
+    // Default "+" icon for Manual Search action
     return (
       <svg className={iconSize} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -165,12 +173,82 @@ export const BookGetButton = ({
     );
   };
 
-  // Icon variant renders as a circular button without text
+  // ── Auto Search Button ──────────────────────────────────────────
+
+  const getAutoSearchText = () => {
+    if (isAutoSearching) {
+      if (autoSearchPhase === 'fetching') return 'Searching...';
+      return `Trying ${autoSearchState!.currentAttempt}/${autoSearchState!.totalCandidates}`;
+    }
+    return 'Auto Search';
+  };
+
+  const getAutoSearchClasses = () => {
+    if (isCompleted) return 'bg-green-600 hover:bg-green-700';
+    if (isAutoSearching) return 'bg-amber-600 hover:bg-amber-700';
+    return 'bg-sky-600 hover:bg-sky-700';
+  };
+
+  const handleAutoSearchClick = () => {
+    if (isCompleted || isDisabled) return;
+    if (isAutoSearching) {
+      onCancelAutoSearch?.(book.id);
+    } else {
+      onAutoSearch?.(book);
+    }
+  };
+
+  const renderAutoSearchIcon = () => {
+    if (isCompleted) {
+      return (
+        <svg className={iconSize} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+        </svg>
+      );
+    }
+
+    if (isAutoSearching) {
+      if (autoSearchPhase === 'fetching') {
+        return (
+          <div className={`${iconSize} border-2 border-current border-t-transparent rounded-full animate-spin`} />
+        );
+      }
+      // Stop icon when downloading
+      return (
+        <svg className={iconSize} fill="currentColor" viewBox="0 0 24 24">
+          <rect x="6" y="6" width="12" height="12" rx="1" />
+        </svg>
+      );
+    }
+
+    // Lightning bolt icon for auto search
+    return (
+      <svg className={iconSize} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+      </svg>
+    );
+  };
+
+  // Icon variant — only render auto search button (no room for two)
   if (isIconVariant) {
+    if (onAutoSearch) {
+      return (
+        <button
+          className={`flex items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-sky-500 ${sizeClass} ${isAutoSearching ? 'bg-amber-600 text-white' : isCompleted ? 'bg-green-600 text-white' : 'text-gray-600 dark:text-gray-200 hover-action'} ${className}`.trim()}
+          onClick={handleAutoSearchClick}
+          disabled={isDisabled}
+          style={style}
+          aria-label={`${getAutoSearchText()} for ${book.title}`}
+        >
+          {renderAutoSearchIcon()}
+        </button>
+      );
+    }
+
     return (
       <button
         className={`flex items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 ${sizeClass} ${getButtonClasses()} ${className}`.trim()}
-        onClick={handleClick}
+        onClick={handleManualClick}
         disabled={isDisabled}
         style={style}
         aria-label={`${getDisplayText()} releases for ${book.title}`}
@@ -180,16 +258,32 @@ export const BookGetButton = ({
     );
   }
 
+  // Default variant — render both buttons stacked
   return (
-    <button
-      className={`inline-flex items-center justify-center gap-1.5 rounded-sm text-white transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 ${sizeClass} ${widthClasses} ${getButtonClasses()} ${className}`.trim()}
-      onClick={handleClick}
-      disabled={isDisabled}
-      style={style}
-      aria-label={`${getDisplayText()} releases for ${book.title}`}
-    >
-      {renderIcon()}
-      <span>{getDisplayText()}</span>
-    </button>
+    <div className={`flex flex-col gap-1.5 ${widthClasses}`}>
+      {onAutoSearch && (
+        <button
+          className={`inline-flex items-center justify-center gap-1.5 rounded-sm text-white transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-sky-500 ${sizeClass} ${widthClasses} ${getAutoSearchClasses()} ${className}`.trim()}
+          onClick={handleAutoSearchClick}
+          disabled={isCompleted || isDisabled}
+          style={style}
+          aria-label={`${getAutoSearchText()} for ${book.title}`}
+        >
+          {renderAutoSearchIcon()}
+          <span>{getAutoSearchText()}</span>
+        </button>
+      )}
+
+      <button
+        className={`inline-flex items-center justify-center gap-1.5 rounded-sm text-white transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 ${sizeClass} ${widthClasses} ${getButtonClasses()} ${className}`.trim()}
+        onClick={handleManualClick}
+        disabled={isDisabled}
+        style={style}
+        aria-label={`${getDisplayText()} releases for ${book.title}`}
+      >
+        {renderIcon()}
+        <span>{getDisplayText()}</span>
+      </button>
+    </div>
   );
 };

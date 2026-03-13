@@ -6,6 +6,7 @@ import { CompactView } from './resultsViews/CompactView';
 import { ListView } from './resultsViews/ListView';
 import { Dropdown } from './Dropdown';
 import { SORT_OPTIONS } from '../data/filterOptions';
+import { AutoSearchState } from '../hooks/useAutoSearch';
 
 // Grid layout classes by view mode
 const GRID_CLASSES = {
@@ -20,6 +21,9 @@ interface ResultsSectionProps {
   onDetails: (id: string) => Promise<void>;
   onDownload: (book: Book) => Promise<void>;
   onGetReleases: (book: Book) => Promise<void>;
+  onAutoSearch?: (book: Book) => void;
+  onCancelAutoSearch?: (bookId: string) => void;
+  getAutoSearchState?: (bookId: string) => AutoSearchState | null;
   getButtonState: (bookId: string) => ButtonStateInfo;
   getUniversalButtonState: (bookId: string) => ButtonStateInfo;
   sortValue: string;
@@ -41,6 +45,9 @@ export const ResultsSection = ({
   onDetails,
   onDownload,
   onGetReleases,
+  onAutoSearch,
+  onCancelAutoSearch,
+  getAutoSearchState,
   getButtonState,
   getUniversalButtonState,
   sortValue,
@@ -200,7 +207,7 @@ export const ResultsSection = ({
         </div>
       </div>
       {viewMode === 'list' ? (
-        <ListView books={books} onDetails={onDetails} onDownload={onDownload} onGetReleases={onGetReleases} getButtonState={getButtonState} getUniversalButtonState={getUniversalButtonState} showSeriesPosition={sortValue === 'series_order'} onShowToast={onShowToast} />
+        <ListView books={books} onDetails={onDetails} onDownload={onDownload} onGetReleases={onGetReleases} onAutoSearch={onAutoSearch} onCancelAutoSearch={onCancelAutoSearch} getAutoSearchState={getAutoSearchState} getButtonState={getButtonState} getUniversalButtonState={getUniversalButtonState} showSeriesPosition={sortValue === 'series_order'} onShowToast={onShowToast} />
       ) : (
         <div
           id="results-grid"
@@ -221,6 +228,9 @@ export const ResultsSection = ({
                 onDetails={onDetails}
                 onDownload={onDownload}
                 onGetReleases={onGetReleases}
+                onAutoSearch={onAutoSearch}
+                onCancelAutoSearch={onCancelAutoSearch}
+                autoSearchState={getAutoSearchState?.(book.id)}
                 buttonState={buttonState}
                 animationDelay={animationDelay}
                 showSeriesPosition={sortValue === 'series_order'}
@@ -233,6 +243,9 @@ export const ResultsSection = ({
                 onDetails={onDetails}
                 onDownload={onDownload}
                 onGetReleases={onGetReleases}
+                onAutoSearch={onAutoSearch}
+                onCancelAutoSearch={onCancelAutoSearch}
+                autoSearchState={getAutoSearchState?.(book.id)}
                 buttonState={buttonState}
                 showDetailsButton={!isDesktop}
                 animationDelay={animationDelay}

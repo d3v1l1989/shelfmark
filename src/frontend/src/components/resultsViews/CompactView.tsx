@@ -5,6 +5,7 @@ import { BookActionButton } from '../BookActionButton';
 import { BookTargetDropdown } from '../BookTargetDropdown';
 import { bookSupportsTargets } from '../../utils/bookTargetLoader';
 import { DisplayFieldBadges } from '../shared';
+import { AutoSearchState } from '../../hooks/useAutoSearch';
 
 const SkeletonLoader = () => (
   <div className="w-full h-full bg-linear-to-r from-gray-300 via-gray-200 to-gray-300 dark:from-gray-700 dark:via-gray-600 dark:to-gray-700 animate-pulse" />
@@ -15,6 +16,9 @@ interface CompactViewProps {
   onDetails: (id: string) => Promise<void>;
   onDownload: (book: Book) => Promise<void>;
   onGetReleases: (book: Book) => Promise<void>;
+  onAutoSearch?: (book: Book) => void;
+  onCancelAutoSearch?: (bookId: string) => void;
+  autoSearchState?: AutoSearchState | null;
   buttonState: ButtonStateInfo;
   showDetailsButton?: boolean;
   animationDelay?: number;
@@ -22,7 +26,7 @@ interface CompactViewProps {
   onShowToast?: (message: string, type: 'success' | 'error' | 'info') => void;
 }
 
-export const CompactView = ({ book, onDetails, onDownload, onGetReleases, buttonState, showDetailsButton = false, animationDelay = 0, showSeriesPosition = false, onShowToast }: CompactViewProps) => {
+export const CompactView = ({ book, onDetails, onDownload, onGetReleases, onAutoSearch, onCancelAutoSearch, autoSearchState, buttonState, showDetailsButton = false, animationDelay = 0, showSeriesPosition = false, onShowToast }: CompactViewProps) => {
   const { searchMode } = useSearchMode();
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isLoadingReleases, setIsLoadingReleases] = useState(false);
@@ -190,6 +194,9 @@ export const CompactView = ({ book, onDetails, onDownload, onGetReleases, button
                 buttonState={buttonState}
                 onDownload={onDownload}
                 onGetReleases={handleGetReleases}
+                onAutoSearch={onAutoSearch}
+                onCancelAutoSearch={onCancelAutoSearch}
+                autoSearchState={autoSearchState}
                 isLoadingReleases={isLoadingReleases}
                 size="sm"
                 className="flex-1"
@@ -201,6 +208,9 @@ export const CompactView = ({ book, onDetails, onDownload, onGetReleases, button
               buttonState={buttonState}
               onDownload={onDownload}
               onGetReleases={handleGetReleases}
+              onAutoSearch={onAutoSearch}
+              onCancelAutoSearch={onCancelAutoSearch}
+              autoSearchState={autoSearchState}
               isLoadingReleases={isLoadingReleases}
               size="sm"
               fullWidth

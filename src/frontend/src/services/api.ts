@@ -55,6 +55,8 @@ const API = {
   activityDismiss: `${API_BASE}/activity/dismiss`,
   activityDismissMany: `${API_BASE}/activity/dismiss-many`,
   activityHistory: `${API_BASE}/activity/history`,
+  blocklist: `${API_BASE}/blocklist`,
+  blocklistSourceIds: `${API_BASE}/blocklist/source-ids`,
 };
 
 // Custom error class for authentication failures
@@ -1001,3 +1003,42 @@ export const updateSelfUser = async (
     body: JSON.stringify(data),
   });
 };
+
+// ── Blocklist API ──────────────────────────────────────────────────
+
+export interface BlocklistEntry {
+  source_id: string;
+  source?: string;
+  indexer?: string;
+  title?: string;
+  format?: string;
+  reason?: string;
+}
+
+export interface BlocklistItem extends BlocklistEntry {
+  id: number;
+  user_id: number;
+  created_at: string;
+}
+
+export const getBlocklist = async (): Promise<{ items: BlocklistItem[] }> =>
+  fetchJSON(API.blocklist);
+
+export const getBlocklistSourceIds = async (): Promise<{ source_ids: string[] }> =>
+  fetchJSON(API.blocklistSourceIds);
+
+export const addBlocklistEntry = async (entry: BlocklistEntry): Promise<{ id: number }> =>
+  fetchJSON(API.blocklist, {
+    method: 'POST',
+    body: JSON.stringify(entry),
+  });
+
+export const removeBlocklistEntry = async (id: number): Promise<void> => {
+  await fetchJSON(`${API.blocklist}/${id}`, { method: 'DELETE' });
+};
+
+export const removeBlocklistEntries = async (ids: number[]): Promise<{ deleted: number }> =>
+  fetchJSON(API.blocklist, {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  });

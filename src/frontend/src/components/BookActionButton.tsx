@@ -3,6 +3,7 @@ import { Book, ButtonStateInfo } from '../types';
 import { useSearchMode } from '../contexts/SearchModeContext';
 import { BookDownloadButton } from './BookDownloadButton';
 import { BookGetButton } from './BookGetButton';
+import { AutoSearchState } from '../hooks/useAutoSearch';
 
 type ButtonSize = 'sm' | 'md';
 type ButtonVariant = 'default' | 'icon';
@@ -12,6 +13,9 @@ interface BookActionButtonProps {
   buttonState: ButtonStateInfo;
   onDownload: (book: Book) => Promise<void>;
   onGetReleases: (book: Book) => void;
+  onAutoSearch?: (book: Book) => void;
+  onCancelAutoSearch?: (bookId: string) => void;
+  autoSearchState?: AutoSearchState | null;
   isLoadingReleases?: boolean;
   size?: ButtonSize;
   variant?: ButtonVariant;
@@ -25,6 +29,9 @@ export function BookActionButton({
   buttonState,
   onDownload,
   onGetReleases,
+  onAutoSearch,
+  onCancelAutoSearch,
+  autoSearchState,
   isLoadingReleases,
   size,
   variant = 'default',
@@ -39,6 +46,9 @@ export function BookActionButton({
       <BookGetButton
         book={book}
         onGetReleases={onGetReleases}
+        onAutoSearch={onAutoSearch}
+        onCancelAutoSearch={onCancelAutoSearch}
+        autoSearchState={autoSearchState}
         buttonState={buttonState}
         isLoading={isLoadingReleases}
         size={size}
