@@ -15,7 +15,7 @@ from shelfmark.core.naming import (
     sanitize_filename,
 )
 from shelfmark.core.utils import is_audiobook as check_audiobook
-from shelfmark.download.fs import atomic_copy, atomic_hardlink, atomic_move, run_blocking_io
+from shelfmark.download.fs import atomic_copy, atomic_hardlink, atomic_move, atomic_symlink, run_blocking_io
 from shelfmark.download.postprocess.policy import get_file_organization, get_template
 
 from .scan import collect_directory_files, scan_directory_tree
@@ -23,6 +23,14 @@ from .types import TransferPlan
 from .workspace import safe_cleanup_path
 
 logger = setup_logger("shelfmark.download.postprocess.pipeline")
+
+
+def should_preserve_symlinks(task: DownloadTask) -> bool:
+    """Check if symlink preservation is enabled for this task's content type."""
+
+    is_audiobook = check_audiobook(task.content_type)
+    key = "PRESERVE_SYMLINKS_AUDIOBOOK" if is_audiobook else "PRESERVE_SYMLINKS"
+    return bool(core_config.config.get(key, False))
 
 
 def should_hardlink(task: DownloadTask) -> bool:
@@ -128,7 +136,11 @@ def _transfer_single_file(
     is_torrent: bool,
     preserve_source: bool = False,
     max_attempts: int = 100,
+    preserve_symlinks: bool = False,
 ) -> Tuple[Path, str]:
+    if preserve_symlinks and source_path.is_symlink():
+        return atomic_symlink(source_path, dest_path, max_attempts=max_attempts), "symlink"
+
     if use_hardlink:
         final_path = atomic_hardlink(source_path, dest_path, max_attempts=max_attempts)
         try:
@@ -154,14 +166,15 @@ def transfer_book_files(
     organization_mode: Optional[str] = None,
 ) -> Tuple[List[Path], Optional[str], Dict[str, int]]:
     if not book_files:
-        return [], "No book files found", {"hardlink": 0, "copy": 0, "move": 0}
+        return [], "No book files found", {"hardlink": 0, "copy": 0, "move": 0, "symlink": 0}
 
     is_audiobook = check_audiobook(task.content_type)
     organization_mode = organization_mode or get_file_organization(is_audiobook)
     max_attempts = _max_attempts_for_batch(len(book_files))
+    preserve_symlinks = should_preserve_symlinks(task)
 
     final_paths: List[Path] = []
-    op_counts: Dict[str, int] = {"hardlink": 0, "copy": 0, "move": 0}
+    op_counts: Dict[str, int] = {"hardlink": 0, "copy": 0, "move": 0, "symlink": 0}
 
     if organization_mode == "organize":
         template = get_template(is_audiobook, "organize")
@@ -186,6 +199,7 @@ def transfer_book_files(
                 is_torrent,
                 preserve_source=preserve_source,
                 max_attempts=max_attempts,
+                preserve_symlinks=preserve_symlinks,
             )
             final_paths.append(final_path)
             op_counts[op] = op_counts.get(op, 0) + 1
@@ -213,6 +227,7 @@ def transfer_book_files(
                     is_torrent,
                     preserve_source=preserve_source,
                     max_attempts=max_attempts,
+                    preserve_symlinks=preserve_symlinks,
                 )
                 final_paths.append(final_path)
                 op_counts[op] = op_counts.get(op, 0) + 1
@@ -246,6 +261,7 @@ def transfer_book_files(
             is_torrent,
             preserve_source=preserve_source,
             max_attempts=max_attempts,
+            preserve_symlinks=preserve_symlinks,
         )
         final_paths.append(final_path)
         op_counts[op] = op_counts.get(op, 0) + 1
@@ -325,12 +341,14 @@ def transfer_file_to_library(
     run_blocking_io(dest_path.parent.mkdir, parents=True, exist_ok=True)
 
     is_torrent = is_torrent_source(source_path, task)
+    preserve_symlinks = should_preserve_symlinks(task)
     final_path, op = _transfer_single_file(
         source_path,
         dest_path,
         use_hardlink,
         is_torrent,
         max_attempts=_max_attempts_for_batch(1),
+        preserve_symlinks=preserve_symlinks,
     )
     logger.info(f"Library {op}: {final_path}")
     if use_hardlink and op != "hardlink":
@@ -383,8 +401,9 @@ def transfer_directory_to_library(
     run_blocking_io(base_library_path.parent.mkdir, parents=True, exist_ok=True)
 
     is_torrent = is_torrent_source(source_dir, task)
+    preserve_symlinks = should_preserve_symlinks(task)
     transferred_paths: List[Path] = []
-    op_counts: Dict[str, int] = {"hardlink": 0, "copy": 0, "move": 0}
+    op_counts: Dict[str, int] = {"hardlink": 0, "copy": 0, "move": 0, "symlink": 0}
     max_attempts = _max_attempts_for_batch(len(source_files))
 
     if len(source_files) == 1:
@@ -397,6 +416,7 @@ def transfer_directory_to_library(
             use_hardlink,
             is_torrent,
             max_attempts=max_attempts,
+            preserve_symlinks=preserve_symlinks,
         )
         logger.debug(f"Library {op}: {source_file.name} -> {final_path}")
         transferred_paths.append(final_path)
@@ -417,6 +437,7 @@ def transfer_directory_to_library(
                 use_hardlink,
                 is_torrent,
                 max_attempts=max_attempts,
+                preserve_symlinks=preserve_symlinks,
             )
             logger.debug(f"Library {op}: {source_file.name} -> {final_path}")
             transferred_paths.append(final_path)

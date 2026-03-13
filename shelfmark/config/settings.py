@@ -938,6 +938,17 @@ def download_settings():
                 "value": "folder",
             },
         ),
+        CheckboxField(
+            key="PRESERVE_SYMLINKS",
+            label="Preserve Book Symlinks",
+            description="When source files are symlinks, recreate them at the destination instead of copying the full file. Useful when another tool (e.g. nzbdav) manages symlinks to your media.",
+            default=False,
+            universal_only=True,
+            show_when={
+                "field": "BOOKS_OUTPUT_MODE",
+                "value": "folder",
+            },
+        ),
         HeadingField(
             key="booklore_heading",
             title="Booklore",
@@ -1175,6 +1186,13 @@ def download_settings():
             label="Hardlink Audiobook Torrents",
             description="Create hardlinks instead of copying. Preserves seeding but archives won't be extracted. Don't use if destination is a library ingest folder.",
             default=True,
+            universal_only=True,
+        ),
+        CheckboxField(
+            key="PRESERVE_SYMLINKS_AUDIOBOOK",
+            label="Preserve Audiobook Symlinks",
+            description="When source files are symlinks, recreate them at the destination instead of copying the full file. Useful when another tool (e.g. nzbdav) manages symlinks to your media.",
+            default=False,
             universal_only=True,
         ),
 

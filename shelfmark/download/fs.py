@@ -358,6 +358,56 @@ def _publish_temp_file(temp_path: Path, dest_path: Path) -> bool:
         raise
 
 
+def atomic_symlink(source_path: Path, dest_path: Path, max_attempts: int = 100) -> Path:
+    """Recreate a symlink at the destination, preserving the original link target.
+
+    If the source is a symlink, reads its target and creates a new symlink at
+    dest_path pointing to the same target. Handles collisions like the other
+    atomic_* functions.
+
+    Args:
+        source_path: Source symlink to recreate
+        dest_path: Desired destination path for the new symlink
+        max_attempts: Maximum collision retries before raising error
+
+    Returns:
+        Path where symlink was actually created (may differ from dest_path)
+
+    Raises:
+        RuntimeError: If no unique path found after max_attempts
+        ValueError: If source_path is not a symlink
+    """
+    if not source_path.is_symlink():
+        raise ValueError(f"Source is not a symlink: {source_path}")
+
+    link_target = os.readlink(source_path)
+
+    # Resolve relative symlink targets to absolute so the link remains valid
+    # when recreated in a different directory (e.g. staging -> library).
+    if not os.path.isabs(link_target):
+        link_target = str((source_path.parent / link_target).resolve())
+
+    # Warn if the resolved target doesn't exist (dangling symlink).
+    if not Path(link_target).exists():
+        logger.warning("Symlink target does not exist: %s -> %s", source_path, link_target)
+
+    base = dest_path.stem
+    ext = dest_path.suffix
+    parent = dest_path.parent
+
+    for attempt in range(max_attempts):
+        try_path = dest_path if attempt == 0 else parent / f"{base}_{attempt}{ext}"
+        try:
+            run_blocking_io(os.symlink, link_target, str(try_path))
+            if attempt > 0:
+                logger.info(f"File collision resolved: {try_path.name}")
+            return try_path
+        except FileExistsError:
+            continue
+
+    raise RuntimeError(f"Could not create symlink after {max_attempts} attempts: {dest_path}")
+
+
 def atomic_move(source_path: Path, dest_path: Path, max_attempts: int = 100) -> Path:
     """Move a file with collision detection.
 
